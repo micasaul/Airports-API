@@ -1,0 +1,76 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: mongo-airports
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - airport-net
+
+  redis-geo:
+    image: redis:7-alpine
+    container_name: redis-geo
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - airport-net
+
+  redis-pop:
+    image: redis:7-alpine
+    container_name: redis-pop
+    restart: unless-stopped
+    ports:
+      - "6380:6380"
+    command: redis-server --port 6380
+    networks:
+      - airport-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend-airports
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/airport_db
+      - REDIS_GEO_HOST=redis-geo
+      - REDIS_GEO_PORT=6379
+      - REDIS_POP_HOST=redis-pop
+      - REDIS_POP_PORT=6380
+      - PORT=3000
+    volumes:
+      - ./airports.json:/app/airports.json:ro
+    depends_on:
+      - mongo
+      - redis-geo
+      - redis-pop
+    networks:
+      - airport-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=http://localhost:3000
+    container_name: frontend-airports
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    networks:
+      - airport-net
+
+volumes:
+  mongo_data:
+
+networks:
+  airport-net:
+    driver: bridge
